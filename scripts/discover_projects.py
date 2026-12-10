@@ -25,13 +25,13 @@ def discover() -> list[dict]:
         # 有测试的 Python 子项目
         if (sub / "tests").is_dir() and any((sub / "tests").glob("test_*.py")):
             out.append({"dir": sub.name, "kind": "python",
-                        "cmd": "python -m unittest discover -s tests -t ."})
+                        "cmd": "python -m unittest discover -s tests"})
             continue
         # 子目录形式的多项目（ai-capability-kit/agent-tool-loop 等）
         for inner in sorted(p for p in sub.iterdir() if p.is_dir()):
             if (inner / "tests").is_dir() and any((inner / "tests").glob("test_*.py")):
                 out.append({"dir": f"{sub.name}/{inner.name}", "kind": "python",
-                            "cmd": "python -m unittest discover -s tests -t ."})
+                            "cmd": "python -m unittest discover -s tests"})
         # PowerShell 自测
         ps = list(sub.rglob("Test-*.ps1"))
         if ps:
