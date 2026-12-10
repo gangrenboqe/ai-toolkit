@@ -1,0 +1,85 @@
+name: tests
+
+# 每次 push / PR 自动跑一遍全部子项目的测试。
+# 目的：README 上写的项数不是一句要相信作者的话，而是每次都由机器重跑。
+#
+# ⭐ 可扩展设计（2026-12-10）：子项目列表**不是写死的**，由 scripts/discover_projects.py
+# 扫描仓内目录自动得出。以后往仓里加新子项目，只要它符合目录约定，
+# CI 会自动把它纳入矩阵 —— **不需要改本文件**。
+#
+# 目录约定（唯一）：
+#   仓根下一级目录 = 一个子项目；若该子项目内部还有二级目录且各自带 tests/，则按二级拆开。
+#   带 tests/test_*.py → 跑 unittest；带 Test-*.ps1 → 跑 PowerShell 自测。
+#
+# 合并说明（2026-12-10）：本仓由 ai-capability-kit / ai-daily-collector /
+# delivery-observability-tools 三个仓合并而成。
+#
+# 踩过的坑（Windows 分支，别改回去）：
+# 1) Windows runner 默认用 PowerShell 执行命令。带中文 + 引号的命令会被解析坏，
+#    所以 run: 里只写 ASCII，中文只出现在注释和步骤名里。
+# 2) Windows 控制台不是 UTF-8，Python 打印中文会炸，所以固定 PYTHONIOENCODING。
+# 3) 各子项目用 working-directory 指进自己的目录，**命令原文不动**——
+#    改相对路径会改变 unittest 的 top-level dir 推断，导致少收集用例。
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  discover:
+    name: discover sub-projects
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.gen.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - id: gen
+        run: |
+          echo "matrix=$(python scripts/discover_projects.py | python -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["projects"]))')" >> "$GITHUB_OUTPUT"
+
+  python-tools:
+    needs: discover
+    name: ${{ matrix.p.dir }} py ${{ matrix.python-version }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.11", "3.13"]
+        p: ${{ fromJson(needs.discover.outputs.matrix) }}
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: install deps
+        if: ${{ matrix.p.dir == 'ai-daily-collector' }}
+        run: python -m pip install -r requirements.txt
+        working-directory: ${{ matrix.p.dir }}
+
+      - name: run tests
+        run: ${{ matrix.p.cmd }}
+        working-directory: ${{ matrix.p.dir }}
+
+  powershell-self-test:
+    name: PowerShell self-test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Run assertions
+        shell: pwsh
+        run: ./delivery-observability-tools/windows-inspector/Test-Inspect.ps1
+
+      - name: Run a real inspection
+        shell: pwsh
+        run: ./delivery-observability-tools/windows-inspector/Inspect-Windows.ps1 -Once

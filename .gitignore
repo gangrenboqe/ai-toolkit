@@ -1,0 +1,18 @@
+# 合并自 ai-capability-kit / ai-daily-collector / delivery-observability-tools
+
+# ---- ai-capability-kit ----
+__pycache__/
+*.pyc
+*.db
+prompt-eval/out/
+
+# ---- ai-daily-collector ----
+__pycache__/
+*.pyc
+daily/
+
+# ---- delivery-observability-tools ----
+__pycache__/
+*.pyc
+*.db
+out/
