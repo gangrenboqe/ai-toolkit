@@ -30,7 +30,8 @@ jobs:
     name: discover sub-projects
     runs-on: ubuntu-latest
     outputs:
-      matrix: ${{ steps.gen.outputs.matrix }}
+      python-matrix: ${{ steps.gen.outputs.python_matrix }}
+      ps-matrix: ${{ steps.gen.outputs.ps_matrix }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -38,7 +39,9 @@ jobs:
           python-version: "3.11"
       - id: gen
         run: |
-          echo "matrix=$(python scripts/discover_projects.py | python -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["projects"]))')" >> "$GITHUB_OUTPUT"
+          python scripts/discover_projects.py > /tmp/projs.json
+          echo "python_matrix=$(python -c 'import json;print(json.dumps(json.load(open("/tmp/projs.json"))["python"]))')" >> "$GITHUB_OUTPUT"
+          echo "ps_matrix=$(python -c 'import json;print(json.dumps(json.load(open("/tmp/projs.json"))["powershell"]))')" >> "$GITHUB_OUTPUT"
 
   python-tools:
     needs: discover
@@ -49,7 +52,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         python-version: ["3.11", "3.13"]
-        p: ${{ fromJson(needs.discover.outputs.matrix) }}
+        p: ${{ fromJson(needs.discover.outputs.python-matrix) }}
     env:
       PYTHONIOENCODING: utf-8
     steps:
@@ -68,8 +71,13 @@ jobs:
         working-directory: ${{ matrix.p.dir }}
 
   powershell-self-test:
-    name: PowerShell self-test
+    needs: discover
+    name: PowerShell self-test (${{ matrix.p.dir }})
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        p: ${{ fromJson(needs.discover.outputs.ps-matrix) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -78,7 +86,7 @@ jobs:
 
       - name: Run assertions
         shell: pwsh
-        run: ./delivery-observability-tools/windows-inspector/Test-Inspect.ps1
+        run: ${{ matrix.p.cmd }}
 
       - name: Run a real inspection
         shell: pwsh
