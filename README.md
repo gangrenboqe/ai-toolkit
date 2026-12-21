@@ -79,4 +79,4 @@ python scripts/discover_projects.py
 
 ## 许可
 
-PolyForm Noncommercial License 1.0.0 —— 可读、可跑、可学，**不得用于商业目的**。
+许可证见 [LICENSE](LICENSE)。
